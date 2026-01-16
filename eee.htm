@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="zh-TW" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>紙幣閃卡遊戲</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    * {
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+    
+    .perspective {
+      perspective: 1000px;
+    }
+    
+    .card-inner {
+      transform-style: preserve-3d;
+      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .card-inner.flipped {
+      transform: rotateY(180deg);
+    }
+    
+    .card-face {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    
+    .card-back {
+      transform: rotateY(180deg);
+    }
+    
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+    
+    @keyframes confetti {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(-100px) rotate(720deg); opacity: 0; }
+    }
+    
+    .animate-slide-in {
+      animation: slideIn 0.5s ease-out forwards;
+    }
+    
+    .animate-pulse-once {
+      animation: pulse 0.3s ease-in-out;
+    }
+    
+    .confetti-piece {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      animation: confetti 1s ease-out forwards;
+    }
+    
+    .btn-option {
+      transition: all 0.2s ease;
+    }
+    
+    .btn-option:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    
+    .btn-option:active:not(:disabled) {
+      transform: translateY(0);
+    }
+    
+    .btn-option.correct {
+      background: linear-gradient(135deg, #10b981, #059669) !important;
+      color: white !important;
+      border-color: #059669 !important;
+    }
+    
+    .btn-option.wrong {
+      background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+      color: white !important;
+      border-color: #dc2626 !important;
+    }
+    
+    .progress-fill {
+      transition: width 0.5s ease-out;
+    }
+    
+    .score-pop {
+      animation: scorePopUp 0.5s ease-out forwards;
+    }
+    
+    @keyframes scorePopUp {
+      0% { opacity: 0; transform: translateY(10px) scale(0.8); }
+      50% { opacity: 1; transform: translateY(-5px) scale(1.1); }
+      100% { opacity: 0; transform: translateY(-20px) scale(1); }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50">
+  <div id="app" class="h-full w-full overflow-auto"><!-- 開始畫面 -->
+   <div id="start-screen" class="h-full flex flex-col items-center justify-center p-6">
+    <div class="text-center animate-slide-in">
+     <div class="text-6xl mb-4">
+      💴
+     </div>
+     <h1 id="game-title" class="text-4xl font-black text-amber-800 mb-3">紙幣閃卡遊戲</h1>
+     <p class="text-amber-600 mb-8 text-lg">學習辨識世界各國紙幣</p>
+     <div class="bg-white/70 backdrop-blur rounded-2xl p-6 mb-8 shadow-lg border border-amber-200">
+      <h2 class="font-bold text-amber-700 mb-3">🎯 遊戲規則</h2>
+      <ul class="text-left text-amber-600 space-y-2 text-sm">
+       <li>• 隨機抽取 5 張紙幣圖片</li>
+       <li>• 點擊卡片翻轉查看紙幣</li>
+       <li>• 選擇正確的國家名稱</li>
+       <li>• 每答對一題得 20 分</li>
+       <li>• 滿分 100 分！</li>
+      </ul>
+     </div><button id="start-btn" onclick="startGame()" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold py-4 px-10 rounded-full text-xl shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"> 開始遊戲 </button>
+    </div>
+   </div><!-- 遊戲畫面 -->
+   <div id="game-screen" class="h-full flex flex-col p-4 hidden"><!-- 頂部資訊列 -->
+    <div class="flex justify-between items-center mb-4">
+     <div class="bg-white/80 backdrop-blur rounded-xl px-4 py-2 shadow-md border border-amber-200"><span class="text-amber-600 text-sm">題目</span> <span id="current-question" class="font-bold text-amber-800 ml-1">1</span> <span class="text-amber-600">/</span> <span class="text-amber-600">5</span>
+     </div>
+     <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-xl px-5 py-2 shadow-md relative"><span class="text-sm opacity-90">分數</span> <span id="score" class="font-black text-xl ml-2">0</span>
+      <div id="score-popup" class="absolute -top-8 left-1/2 -translate-x-1/2 text-green-500 font-bold hidden">
+       +20
+      </div>
+     </div>
+    </div><!-- 進度條 -->
+    <div class="bg-amber-200/50 rounded-full h-3 mb-6 overflow-hidden">
+     <div id="progress-bar" class="progress-fill bg-gradient-to-r from-amber-400 to-orange-500 h-full rounded-full" style="width: 0%"></div>
+    </div><!-- 閃卡區域 -->
+    <div class="flex-1 flex flex-col items-center justify-center">
+     <p id="instruction" class="text-amber-600 mb-4 text-center">👆 點擊卡片翻轉查看紙幣</p>
+     <div class="perspective w-full max-w-sm mb-6">
+      <div id="card" class="card-inner w-full aspect-[3/2] cursor-pointer" onclick="flipCard()"><!-- 卡片正面 (問號) -->
+       <div class="card-face absolute inset-0 bg-gradient-to-br from-amber-400 via-orange-400 to-yellow-500 rounded-2xl shadow-xl flex items-center justify-center border-4 border-white">
+        <div class="text-center text-white">
+         <div class="text-7xl mb-2">
+          ❓
+         </div>
+         <p class="font-bold text-lg opacity-90">點擊翻轉</p>
+        </div>
+       </div><!-- 卡片背面 (紙幣圖片) -->
+       <div class="card-face card-back absolute inset-0 bg-white rounded-2xl shadow-xl overflow-hidden border-4 border-amber-300"><img id="banknote-img" src="" alt="紙幣圖片" loading="lazy" class="w-full h-full object-contain p-2" onerror="this.src=''; this.alt='圖片載入失敗';">
+       </div>
+      </div>
+     </div><!-- 選項區域 -->
+     <div id="options-container" class="w-full max-w-md grid grid-cols-2 gap-3 opacity-50 pointer-events-none">
+     </div>
+    </div>
+   </div><!-- 結果畫面 -->
+   <div id="result-screen" class="h-full flex flex-col items-center justify-center p-6 hidden">
+    <div class="text-center animate-slide-in relative">
+     <div id="confetti-container" class="absolute inset-0 overflow-hidden pointer-events-none"></div>
+     <div id="result-emoji" class="text-7xl mb-4">
+      🏆
+     </div>
+     <h2 class="text-3xl font-black text-amber-800 mb-2">遊戲結束！</h2>
+     <p class="text-amber-600 mb-6">你的最終分數</p>
+     <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-white rounded-2xl px-10 py-6 shadow-xl mb-6"><span id="final-score" class="text-6xl font-black">0</span> <span class="text-2xl opacity-80">/100</span>
+     </div>
+     <p id="result-message" class="text-lg text-amber-700 mb-8"></p><button onclick="restartGame()" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold py-4 px-10 rounded-full text-xl shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"> 🔄 再玩一次 </button>
+    </div>
+   </div>
+  </div>
+  <script>
+    // 紙幣資料
+    const allBanknotes = [
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcScH82Yo0P2n5llBPbZVL1sKhV4c6HuwYRbHQ&s', country: '美國' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRJQ-AecaQtO2Mos1aSPw_sxsl8AmW1-xuzAQ&s', country: '英國' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTEJaRt7YoZCNifW_eLceFc6nC9AtZQ-eJKpQ&s', country: '日本' },
+      { url: 'https://imagedelivery.net/UYQOTZcPn8gGeaNtnHVGeg/91e993d5-81b0-4f10-6142-f7292acd5600/w=768,quality=90,metadata=keep', country: '德國' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTvhJj8V_iVCWTnx-STxio79eH_pLwKt3SluQ&s', country: '加拿大' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQPP_pRgigXtGuwKS2Bly-PkesATZMl7Xz0YA&s', country: '法國' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT1td5uSQwuevpJJ4Xfo8tv45JNCcyLHy4A5Q&s', country: '印度' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSIcN3SjK52JrOSUSef7PNGmg74D1VoXk_kMQ&s', country: '澳洲' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRJxU0qK_DUvzlE-eAGYGoAYJkj8BznK7Mi2Q&s', country: '新加坡' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRihi-xLWcbHxb6qb9LlmsokqfwZ0KB3XqlVw&s', country: '菲律賓' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTfxwk6QMUgIp6FxO0Aqlpxh2cIEIPhgsS0dg&s', country: '韓國' },
+      { url: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRh5jrnKGJCThfY9S6x80D4k6KBgDGSNuHTwA&s', country: '印尼' }
+    ];
+
+    // 遊戲狀態
+    let gameQuestions = [];
+    let currentIndex = 0;
+    let score = 0;
+    let isFlipped = false;
+    let hasAnswered = false;
+
+    // 配置
+    const defaultConfig = {
+      game_title: '紙幣閃卡遊戲',
+      start_button_text: '開始遊戲',
+      background_color: '#fffbeb',
+      card_color: '#f59e0b',
+      text_color: '#92400e',
+      button_color: '#f59e0b',
+      accent_color: '#ea580c'
+    };
+
+    // 洗牌函數
+    function shuffle(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // 生成選項
+    function generateOptions(correctCountry) {
+      const allCountries = allBanknotes.map(b => b.country);
+      const otherCountries = allCountries.filter(c => c !== correctCountry);
+      const wrongOptions = shuffle(otherCountries).slice(0, 3);
+      return shuffle([correctCountry, ...wrongOptions]);
+    }
+
+    // 開始遊戲
+    function startGame() {
+      gameQuestions = shuffle(allBanknotes).slice(0, 5);
+      currentIndex = 0;
+      score = 0;
+      
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('game-screen').classList.remove('hidden');
+      document.getElementById('result-screen').classList.add('hidden');
+      
+      loadQuestion();
+    }
+
+    // 載入題目
+    function loadQuestion() {
+      isFlipped = false;
+      hasAnswered = false;
+      
+      const card = document.getElementById('card');
+      card.classList.remove('flipped');
+      
+      const question = gameQuestions[currentIndex];
+      document.getElementById('banknote-img').src = question.url;
+      
+      document.getElementById('current-question').textContent = currentIndex + 1;
+      document.getElementById('score').textContent = score;
+      document.getElementById('progress-bar').style.width = `${(currentIndex / 5) * 100}%`;
+      
+      document.getElementById('instruction').textContent = '👆 點擊卡片翻轉查看紙幣';
+      
+      const options = generateOptions(question.country);
+      const container = document.getElementById('options-container');
+      container.innerHTML = options.map(country => `
+        <button class="btn-option bg-white hover:bg-amber-50 text-amber-800 font-semibold py-3 px-4 rounded-xl border-2 border-amber-300 shadow-md" onclick="selectAnswer('${country}')">
+          ${country}
+        </button>
+      `).join('');
+      
+      container.classList.add('opacity-50', 'pointer-events-none');
+    }
+
+    // 翻轉卡片
+    function flipCard() {
+      if (hasAnswered) return;
+      
+      const card = document.getElementById('card');
+      isFlipped = !isFlipped;
+      
+      if (isFlipped) {
+        card.classList.add('flipped');
+        document.getElementById('instruction').textContent = '🤔 這是哪個國家的紙幣？';
+        document.getElementById('options-container').classList.remove('opacity-50', 'pointer-events-none');
+      } else {
+        card.classList.remove('flipped');
+        document.getElementById('instruction').textContent = '👆 點擊卡片翻轉查看紙幣';
+        document.getElementById('options-container').classList.add('opacity-50', 'pointer-events-none');
+      }
+    }
+
+    // 選擇答案
+    function selectAnswer(selected) {
+      if (hasAnswered || !isFlipped) return;
+      hasAnswered = true;
+      
+      const correctCountry = gameQuestions[currentIndex].country;
+      const buttons = document.querySelectorAll('.btn-option');
+      
+      buttons.forEach(btn => {
+        btn.disabled = true;
+        if (btn.textContent.trim() === correctCountry) {
+          btn.classList.add('correct');
+        } else if (btn.textContent.trim() === selected && selected !== correctCountry) {
+          btn.classList.add('wrong');
+        }
+      });
+      
+      if (selected === correctCountry) {
+        score += 20;
+        document.getElementById('score').textContent = score;
+        document.getElementById('instruction').textContent = '✅ 答對了！+20分';
+        
+        // 顯示分數彈出
+        const popup = document.getElementById('score-popup');
+        popup.classList.remove('hidden');
+        popup.classList.add('score-pop');
+        setTimeout(() => {
+          popup.classList.add('hidden');
+          popup.classList.remove('score-pop');
+        }, 500);
+      } else {
+        document.getElementById('instruction').textContent = `❌ 錯了！正確答案是：${correctCountry}`;
+      }
+      
+      // 延遲後進入下一題
+      setTimeout(() => {
+        currentIndex++;
+        if (currentIndex < 5) {
+          loadQuestion();
+        } else {
+          showResult();
+        }
+      }, 1500);
+    }
+
+    // 顯示結果
+    function showResult() {
+      document.getElementById('game-screen').classList.add('hidden');
+      document.getElementById('result-screen').classList.remove('hidden');
+      
+      document.getElementById('final-score').textContent = score;
+      
+      let emoji, message;
+      if (score === 100) {
+        emoji = '🏆';
+        message = '太厲害了！你是紙幣達人！';
+        createConfetti();
+      } else if (score >= 80) {
+        emoji = '🌟';
+        message = '表現優秀！繼續加油！';
+      } else if (score >= 60) {
+        emoji = '👍';
+        message = '不錯喔！還有進步空間！';
+      } else if (score >= 40) {
+        emoji = '💪';
+        message = '再練習一下吧！';
+      } else {
+        emoji = '📚';
+        message = '多認識各國紙幣吧！';
+      }
+      
+      document.getElementById('result-emoji').textContent = emoji;
+      document.getElementById('result-message').textContent = message;
+    }
+
+    // 彩帶效果
+    function createConfetti() {
+      const container = document.getElementById('confetti-container');
+      const colors = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6'];
+      
+      for (let i = 0; i < 30; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.left = `${Math.random() * 100}%`;
+        piece.style.top = `${Math.random() * 100}%`;
+        piece.style.animationDelay = `${Math.random() * 0.5}s`;
+        piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '0';
+        container.appendChild(piece);
+      }
+      
+      setTimeout(() => {
+        container.innerHTML = '';
+      }, 1500);
+    }
+
+    // 重新開始
+    function restartGame() {
+      startGame();
+    }
+
+    // 配置更新
+    async function onConfigChange(config) {
+      const title = config.game_title || defaultConfig.game_title;
+      const btnText = config.start_button_text || defaultConfig.start_button_text;
+      
+      document.getElementById('game-title').textContent = title;
+      document.getElementById('start-btn').textContent = btnText;
+    }
+
+    // 初始化 SDK
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [],
+          borderables: [],
+          fontEditable: undefined,
+          fontSizeable: undefined
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['game_title', config.game_title || defaultConfig.game_title],
+          ['start_button_text', config.start_button_text || defaultConfig.start_button_text]
+        ])
+      });
+    }
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9bea391a27d54a88',t:'MTc2ODUzMDk2NC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
